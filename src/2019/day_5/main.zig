@@ -35,13 +35,13 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !i64 {
     return output.items[output.items.len - 1];
 }
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     var debug_allocator: std.heap.DebugAllocator(.{}) = .init;
     var allocator = debug_allocator.allocator();
 
     defer _ = debug_allocator.deinit();
 
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

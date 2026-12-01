@@ -20,14 +20,14 @@ const GalaxyMap = struct {
         return y * self.width + x;
     }
 
-    fn getGalaxies(self: GalaxyMap, allocator: std.mem.Allocator) !std.AutoArrayHashMap(i64, Point) {
-        var result = std.AutoArrayHashMap(i64, Point).init(allocator);
-        errdefer result.deinit();
+    fn getGalaxies(self: GalaxyMap, allocator: std.mem.Allocator) !std.array_hash_map.Auto(i64, Point) {
+        var result: std.array_hash_map.Auto(i64, Point) = .empty;
+        errdefer result.deinit(allocator);
 
         var galaxy_index: i64 = 1;
         for (self.map.items, 0..) |map_item, index| {
             if (map_item == '#') {
-                try result.put(galaxy_index, Point{ .first = @intCast(self.mapToX(index)), .second = @intCast(self.mapToY(index)) });
+                try result.put(allocator, galaxy_index, Point{ .first = @intCast(self.mapToX(index)), .second = @intCast(self.mapToY(index)) });
                 galaxy_index += 1;
             }
         }
@@ -35,9 +35,9 @@ const GalaxyMap = struct {
         return result;
     }
 
-    fn getEmptyColumns(self: GalaxyMap, allocator: std.mem.Allocator) !std.AutoHashMap(i64, void) {
-        var result = std.AutoHashMap(i64, void).init(allocator);
-        errdefer result.deinit();
+    fn getEmptyColumns(self: GalaxyMap, allocator: std.mem.Allocator) !std.array_hash_map.Auto(i64, void) {
+        var result: std.array_hash_map.Auto(i64, void) = .empty;
+        errdefer result.deinit(allocator);
 
         for (0..self.width) |column| {
             var is_empty = true;
@@ -50,15 +50,15 @@ const GalaxyMap = struct {
             }
 
             if (is_empty) {
-                try result.put(@as(i64, @intCast(column)), {});
+                try result.put(allocator, @as(i64, @intCast(column)), {});
             }
         }
         return result;
     }
 
-    fn getEmptyRows(self: GalaxyMap, allocator: std.mem.Allocator) !std.AutoHashMap(i64, void) {
-        var result = std.AutoHashMap(i64, void).init(allocator);
-        errdefer result.deinit();
+    fn getEmptyRows(self: GalaxyMap, allocator: std.mem.Allocator) !std.array_hash_map.Auto(i64, void) {
+        var result: std.array_hash_map.Auto(i64, void) = .empty;
+        errdefer result.deinit(allocator);
 
         for (0..self.height) |row| {
             var is_empty = true;
@@ -71,7 +71,7 @@ const GalaxyMap = struct {
             }
 
             if (is_empty) {
-                try result.put(@as(i64, @intCast(row)), {});
+                try result.put(allocator, @as(i64, @intCast(row)), {});
             }
         }
         return result;
@@ -103,7 +103,7 @@ fn solve(allocator: std.mem.Allocator, input: []const []const u8, expansion_coef
     defer galaxy_map.deinit(allocator);
 
     var galaxies = try galaxy_map.getGalaxies(allocator);
-    defer galaxies.deinit();
+    defer galaxies.deinit(allocator);
 
     // generate galaxy pairs
     var pairs = std.ArrayList(GalaxyPair).empty;
@@ -123,10 +123,10 @@ fn solve(allocator: std.mem.Allocator, input: []const []const u8, expansion_coef
     }
 
     var empty_columns = try galaxy_map.getEmptyColumns(allocator);
-    defer empty_columns.deinit();
+    defer empty_columns.deinit(allocator);
 
     var empty_rows = try galaxy_map.getEmptyRows(allocator);
-    defer empty_rows.deinit();
+    defer empty_rows.deinit(allocator);
 
     var result: u64 = 0;
 
@@ -166,13 +166,10 @@ fn solve(allocator: std.mem.Allocator, input: []const []const u8, expansion_coef
     return result;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common.input.readFileInput(allocator, "input.txt");
+    var input = try common.input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

@@ -32,7 +32,7 @@ fn parseMachine(allocator: std.mem.Allocator, input: []const u8) !Machine {
     };
 
     const lights_count = r_bracket - l_bracket - 1;
-    var target_lights: std.bit_set.IntegerBitSet(BitSetSize) = .initEmpty();
+    var target_lights: std.bit_set.IntegerBitSet(BitSetSize) = .empty;
 
     for (0..lights_count) |ix| {
         switch (input[l_bracket + 1 + ix]) {
@@ -59,7 +59,7 @@ fn parseMachine(allocator: std.mem.Allocator, input: []const u8) !Machine {
         // [.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
         // 0123456789ab
 
-        buttons.appendAssumeCapacity(.initEmpty());
+        buttons.appendAssumeCapacity(.empty);
 
         var button_numbers = try common.parsing.parseNumbers(u8, allocator, input[it_l + 1 .. it_r], ',');
         defer button_numbers.deinit(allocator);
@@ -108,10 +108,10 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     for (machines.items) |machine| {
         const buttons_count = machine.buttons.items.len;
 
-        var tmp_lights: @TypeOf(machine.target_lights) = .initEmpty();
+        var tmp_lights: @TypeOf(machine.target_lights) = .empty;
 
         std.debug.assert(buttons_count < 16);
-        var solution: std.bit_set.IntegerBitSet(16) = .initEmpty();
+        var solution: std.bit_set.IntegerBitSet(16) = .empty;
 
         const combinations = try std.math.powi(usize, 2, buttons_count);
 
@@ -299,13 +299,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return score;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

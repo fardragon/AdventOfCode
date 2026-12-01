@@ -1,11 +1,11 @@
 const std = @import("std");
 
-pub fn readFileInput(allocator: std.mem.Allocator, input_file_path: []const u8) !std.ArrayList([]u8) {
-    var file = try std.fs.cwd().openFile(input_file_path, .{ .mode = std.fs.File.OpenMode.read_only });
-    defer file.close();
+pub fn readFileInput(allocator: std.mem.Allocator, io: std.Io, input_file_path: []const u8) !std.ArrayList([]u8) {
+    var file = try std.Io.Dir.cwd().openFile(io, input_file_path, .{ .mode = .read_only });
+    defer file.close(io);
 
     var buffer: [1024 * 128]u8 = undefined;
-    var reader = file.reader(&buffer);
+    var reader = file.reader(io, &buffer);
 
     var result = std.ArrayList([]u8).empty;
     errdefer {

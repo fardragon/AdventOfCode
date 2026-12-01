@@ -94,12 +94,12 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     var puzzle = try parseInput(allocator, input);
     defer puzzle.deinit(allocator);
 
-    const QueueItem = common.Pair(usize, std.AutoArrayHashMap(usize, void));
+    const QueueItem = common.Pair(usize, std.array_hash_map.Auto(usize, void));
 
     var queue = std.ArrayList(QueueItem).empty;
     defer {
         for (queue.items) |*qitem| {
-            qitem.second.deinit();
+            qitem.second.deinit(allocator);
         }
         queue.deinit(allocator);
     }
@@ -108,7 +108,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         allocator,
         QueueItem{
             .first = puzzle.start,
-            .second = std.AutoArrayHashMap(usize, void).init(allocator),
+            .second = .empty,
         },
     );
 
@@ -118,7 +118,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         const qitem = queue.orderedRemove(0);
         const position = qitem.first;
         var visited = qitem.second;
-        defer visited.deinit();
+        defer visited.deinit(allocator);
 
         if (position == puzzle.end and visited.keys().len > distance) {
             distance = visited.keys().len;
@@ -158,9 +158,9 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
 
             for (new_positions.items) |np| {
                 if (!visited.contains(np)) {
-                    var new_visited = try visited.clone();
-                    errdefer new_visited.deinit();
-                    try new_visited.put(np, {});
+                    var new_visited = try visited.clone(allocator);
+                    errdefer new_visited.deinit(allocator);
+                    try new_visited.put(allocator, np, {});
                     try queue.append(allocator, QueueItem{
                         .first = np,
                         .second = new_visited,
@@ -195,12 +195,12 @@ fn calculateDistances(
     puzzle: *const Puzzle,
     starting_node: usize,
     intersections: []const usize,
-) !std.AutoArrayHashMap(usize, usize) {
-    var distances = std.AutoArrayHashMap(usize, usize).init(allocator);
-    errdefer distances.deinit();
+) !std.array_hash_map.Auto(usize, usize) {
+    var distances: std.array_hash_map.Auto(usize, usize) = .empty;
+    errdefer distances.deinit(allocator);
 
-    var visited = std.AutoArrayHashMap(usize, void).init(allocator);
-    defer visited.deinit();
+    var visited: std.array_hash_map.Auto(usize, void) = .empty;
+    defer visited.deinit(allocator);
 
     const QueueItem = common.Pair(usize, usize);
 
@@ -221,7 +221,7 @@ fn calculateDistances(
         const is_intersection = if (std.mem.indexOfScalar(usize, intersections, position)) |_| true else false;
 
         if (is_intersection and position != starting_node) {
-            try distances.put(position, distance);
+            try distances.put(allocator, position, distance);
             continue;
         }
 
@@ -230,7 +230,7 @@ fn calculateDistances(
 
         for (neighbours.items) |neighbour| {
             if (!visited.contains(neighbour)) {
-                try visited.put(neighbour, {});
+                try visited.put(allocator, neighbour, {});
                 try queue.append(allocator, QueueItem{ .first = neighbour, .second = distance + 1 });
             }
         }
@@ -241,20 +241,20 @@ fn calculateDistances(
 
 fn intersectionsDFS(
     allocator: std.mem.Allocator,
-    graph: *const std.AutoArrayHashMap(usize, std.AutoArrayHashMap(usize, usize)),
+    graph: *const std.array_hash_map.Auto(usize, std.array_hash_map.Auto(usize, usize)),
     start: usize,
     end: usize,
 ) !u64 {
     const QueueEntry = struct {
         current_node: usize,
         current_distance: u64,
-        visited: std.AutoArrayHashMap(usize, void),
+        visited: std.array_hash_map.Auto(usize, void),
     };
 
     var queue = std.ArrayList(QueueEntry).empty;
     defer {
         for (queue.items) |*entry| {
-            entry.visited.deinit();
+            entry.visited.deinit(allocator);
         }
         queue.deinit(allocator);
     }
@@ -262,17 +262,17 @@ fn intersectionsDFS(
     var start_entry = QueueEntry{
         .current_node = start,
         .current_distance = 0,
-        .visited = std.AutoArrayHashMap(usize, void).init(allocator),
+        .visited = .empty,
     };
 
-    try start_entry.visited.put(start, {});
+    try start_entry.visited.put(allocator, start, {});
     try queue.append(allocator, start_entry);
 
     var max_distance: u64 = 0;
 
     while (queue.pop()) |qitem| {
         var visited = qitem.visited;
-        defer visited.deinit();
+        defer visited.deinit(allocator);
 
         if (qitem.current_node == end) {
             max_distance = @max(max_distance, qitem.current_distance);
@@ -288,9 +288,9 @@ fn intersectionsDFS(
             if (!visited.contains(neighbour)) {
                 const new_distance = qitem.current_distance + weight;
 
-                var new_visited = try visited.clone();
-                errdefer new_visited.deinit();
-                try new_visited.put(neighbour, {});
+                var new_visited = try visited.clone(allocator);
+                errdefer new_visited.deinit(allocator);
+                try new_visited.put(allocator, neighbour, {});
 
                 try queue.append(allocator, QueueEntry{
                     .current_node = neighbour,
@@ -316,17 +316,17 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
 
     // std.debug.print("Nodes: {any}\n", .{nodes.items});
 
-    var graph = std.AutoArrayHashMap(usize, std.AutoArrayHashMap(usize, usize)).init(allocator);
+    var graph: std.array_hash_map.Auto(usize, std.array_hash_map.Auto(usize, usize)) = .empty;
     defer {
         for (graph.values()) |*value| {
-            value.deinit();
+            value.deinit(allocator);
         }
-        graph.deinit();
+        graph.deinit(allocator);
     }
 
     for (nodes.items) |node| {
         var distances = try calculateDistances(allocator, &puzzle, node, nodes.items);
-        errdefer distances.deinit();
+        errdefer distances.deinit(allocator);
 
         // var it = distances.iterator();
 
@@ -335,19 +335,16 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         // }
         // std.debug.print("\n", .{});
 
-        try graph.put(node, distances);
+        try graph.put(allocator, node, distances);
     }
 
     return intersectionsDFS(allocator, &graph, puzzle.start, puzzle.end);
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

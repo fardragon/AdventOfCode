@@ -61,21 +61,21 @@ fn queueCompareFn(_: void, a: QueueItem, b: QueueItem) std.math.Order {
     return std.math.order(a.distance, b.distance);
 }
 
-fn calculateDistances(allocator: std.mem.Allocator, map: Map) !std.AutoArrayHashMap(isize, i64) {
-    var distances = std.AutoArrayHashMap(isize, i64).init(allocator);
-    errdefer distances.deinit();
+fn calculateDistances(allocator: std.mem.Allocator, map: Map) !std.array_hash_map.Auto(isize, i64) {
+    var distances: std.array_hash_map.Auto(isize, i64) = .empty;
+    errdefer distances.deinit(allocator);
 
-    var queue = std.PriorityQueue(QueueItem, void, queueCompareFn).init(allocator, {});
-    defer queue.deinit();
+    var queue: std.PriorityQueue(QueueItem, void, queueCompareFn) = .empty;
+    defer queue.deinit(allocator);
 
-    try distances.put(map.start, 0);
-    try queue.add(.{
+    try distances.put(allocator, map.start, 0);
+    try queue.push(allocator, .{
         .distance = 0,
         .position = map.start,
     });
 
     while (queue.items.len > 0) {
-        const current = queue.remove();
+        const current = queue.pop().?;
         if (distances.get(current.position)) |cached_distance| {
             if (cached_distance < current.distance) continue;
         }
@@ -88,11 +88,11 @@ fn calculateDistances(allocator: std.mem.Allocator, map: Map) !std.AutoArrayHash
             if (map.map.get(next_x, next_y)) |next_field| {
                 if (next_field == Field.Empty) {
                     const next_position = try map.map.mapToIndex(next_x, next_y);
-                    const cache_result = try distances.getOrPut(next_position);
+                    const cache_result = try distances.getOrPut(allocator, next_position);
 
                     if (!cache_result.found_existing or (cache_result.found_existing and cache_result.value_ptr.* > current.distance + 1)) {
                         cache_result.value_ptr.* = current.distance + 1;
-                        try queue.add(.{
+                        try queue.push(allocator, .{
                             .distance = current.distance + 1,
                             .position = next_position,
                         });
@@ -105,7 +105,7 @@ fn calculateDistances(allocator: std.mem.Allocator, map: Map) !std.AutoArrayHash
     return distances;
 }
 
-fn findCheats(distances: std.AutoArrayHashMap(isize, i64), grid: Grid, cheat_length: i8, savings_threshold: u64) u64 {
+fn findCheats(distances: std.array_hash_map.Auto(isize, i64), grid: Grid, cheat_length: i8, savings_threshold: u64) u64 {
     var result: u64 = 0;
 
     var it1 = distances.iterator();
@@ -134,7 +134,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8, savings_t
     defer map.map.data.deinit(allocator);
 
     var distances = try calculateDistances(allocator, map);
-    defer distances.deinit();
+    defer distances.deinit(allocator);
 
     return findCheats(distances, map.map, 2, savings_threshold);
 }
@@ -144,18 +144,15 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8, savings_t
     defer map.map.data.deinit(allocator);
 
     var distances = try calculateDistances(allocator, map);
-    defer distances.deinit();
+    defer distances.deinit(allocator);
 
     return findCheats(distances, map.map, 20, savings_threshold);
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

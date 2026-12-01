@@ -12,7 +12,7 @@ fn parseLock(input: []const []const u8) !Lock {
     if (input.len != PartLength) return error.InvalidLockSize;
     if (!std.mem.allEqual(u8, input[0], '#')) return error.InvalidLock;
 
-    var lock: Lock = .{0} ** PartWidth;
+    var lock: Lock = @splat(0);
 
     for (input[1..]) |line| {
         if (line.len != PartWidth) return error.InvalidLockWidth;
@@ -29,7 +29,7 @@ fn parseKey(input: []const []const u8) !Key {
     if (input.len != PartLength) return error.InvalidKeySize;
     if (!std.mem.allEqual(u8, input[input.len - 1], '#')) return error.InvalidKey;
 
-    var key: Key = .{0} ** PartWidth;
+    var key: Key = @splat(0);
     var it: isize = @intCast(input.len - 2);
 
     while (it >= 0) : (it -= 1) {
@@ -90,13 +90,10 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return result;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

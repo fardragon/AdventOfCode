@@ -99,14 +99,14 @@ const Schematic = struct {
         return result;
     }
 
-    fn getGears(self: *const Self, allocator: std.mem.Allocator) !std.AutoArrayHashMap(usize, std.ArrayList(u16)) {
-        var result = std.AutoArrayHashMap(usize, std.ArrayList(u16)).init(allocator);
+    fn getGears(self: *const Self, allocator: std.mem.Allocator) !std.array_hash_map.Auto(usize, std.ArrayList(u16)) {
+        var result: std.array_hash_map.Auto(usize, std.ArrayList(u16)) = .empty;
         errdefer {
             var it = result.iterator();
             while (it.next()) |entry| {
                 entry.value_ptr.*.deinit(allocator);
             }
-            result.deinit();
+            result.deinit(allocator);
         }
 
         var gear_adjacent: ?usize = null;
@@ -122,7 +122,7 @@ const Schematic = struct {
                     if (result.getPtr(gear_pos)) |gear_list| {
                         try gear_list.append(allocator, part_number);
                     } else {
-                        try result.put(gear_pos, std.ArrayList(u16).empty);
+                        try result.put(allocator, gear_pos, std.ArrayList(u16).empty);
                         try result.getPtr(gear_pos).?.append(allocator, part_number);
                     }
                 }
@@ -146,7 +146,7 @@ const Schematic = struct {
                     if (result.getPtr(gear_pos)) |gear_list| {
                         try gear_list.append(allocator, part_number);
                     } else {
-                        try result.put(gear_pos, std.ArrayList(u16).empty);
+                        try result.put(allocator, gear_pos, std.ArrayList(u16).empty);
                         try result.getPtr(gear_pos).?.append(allocator, part_number);
                     }
                 }
@@ -185,7 +185,7 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         while (it.next()) |entry| {
             entry.value_ptr.*.deinit(allocator);
         }
-        gears.deinit();
+        gears.deinit(allocator);
     }
 
     var result: u64 = 0;
@@ -201,13 +201,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return result;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

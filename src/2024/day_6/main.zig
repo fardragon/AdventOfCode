@@ -92,13 +92,13 @@ fn detectMapLoop(allocator: std.mem.Allocator, map: Map) !bool {
     var guard_direction = Direction.Up;
     var guard_x, var guard_y = try map.map.mapToXY(map.guard);
 
-    var visited_fields = std.AutoArrayHashMap(struct { isize, Direction }, void).init(allocator);
-    defer visited_fields.deinit();
+    var visited_fields: std.array_hash_map.Auto(struct { isize, Direction }, void) = .empty;
+    defer visited_fields.deinit(allocator);
 
     while (true) {
         const guard_index = try map.map.mapToIndex(guard_x, guard_y);
 
-        const put_result = try visited_fields.getOrPutValue(.{ guard_index, guard_direction }, {});
+        const put_result = try visited_fields.getOrPutValue(allocator, .{ guard_index, guard_direction }, {});
         if (put_result.found_existing) {
             return true;
         }
@@ -135,13 +135,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return result;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

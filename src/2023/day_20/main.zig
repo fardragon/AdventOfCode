@@ -53,14 +53,14 @@ const FlipFlopBehaviour = struct {
 };
 
 const ConjunctionBehaviour = struct {
-    sources: std.StringArrayHashMap(bool),
-    hash: std.bit_set.IntegerBitSet(64) = std.bit_set.IntegerBitSet(64).initEmpty(),
+    sources: std.array_hash_map.String(bool),
+    hash: std.bit_set.IntegerBitSet(64) = .empty,
 
     fn pulse(self: *ConjunctionBehaviour, allocator: std.mem.Allocator, source: []const u8, new_source: []const u8, level: bool, targets: []const []const u8) !std.ArrayList(Pulse) {
         var result = std.ArrayList(Pulse).empty;
         errdefer result.deinit(allocator);
 
-        try self.sources.put(source, level);
+        try self.sources.put(allocator, source, level);
         if (level) {
             self.update_hash(source);
         }
@@ -89,12 +89,12 @@ const ConjunctionBehaviour = struct {
         self.hash.set(index);
     }
 
-    fn link_input(self: *ConjunctionBehaviour, input: []const u8) !void {
-        try self.sources.put(input, false);
+    fn link_input(self: *ConjunctionBehaviour, allocator: std.mem.Allocator, input: []const u8) !void {
+        try self.sources.put(allocator, input, false);
     }
 
-    fn deinit(self: *ConjunctionBehaviour) void {
-        self.sources.deinit();
+    fn deinit(self: *ConjunctionBehaviour, allocator: std.mem.Allocator) void {
+        self.sources.deinit(allocator);
     }
 };
 
@@ -128,20 +128,20 @@ const Module = struct {
             .broadcast => {},
             .flip_flop => {},
             .conjunction => |*behaviour| {
-                behaviour.deinit();
+                behaviour.deinit(allocator);
             },
             .output => {},
         }
     }
 };
 
-fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !std.StringArrayHashMap(Module) {
-    var result = std.StringArrayHashMap(Module).init(allocator);
+fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !std.array_hash_map.String(Module) {
+    var result: std.array_hash_map.String(Module) = .empty;
     errdefer {
         for (result.values()) |*module| {
             module.deinit(allocator);
         }
-        result.deinit();
+        result.deinit(allocator);
     }
 
     for (input) |line| {
@@ -160,14 +160,14 @@ fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !std.Stri
         }
 
         if (std.mem.eql(u8, name, "broadcaster")) {
-            try result.putNoClobber("broadcaster", Module{ .targets = outputs, .behaviour = ModuleBehaviour{ .broadcast = BroadcastBehaviour{} } });
+            try result.putNoClobber(allocator, "broadcaster", Module{ .targets = outputs, .behaviour = ModuleBehaviour{ .broadcast = BroadcastBehaviour{} } });
         } else if (name[0] == '%') {
-            try result.putNoClobber(name[1..], Module{ .targets = outputs, .behaviour = ModuleBehaviour{ .flip_flop = FlipFlopBehaviour{} } });
+            try result.putNoClobber(allocator, name[1..], Module{ .targets = outputs, .behaviour = ModuleBehaviour{ .flip_flop = FlipFlopBehaviour{} } });
         } else if (name[0] == '&') {
-            try result.putNoClobber(name[1..], Module{
+            try result.putNoClobber(allocator, name[1..], Module{
                 .targets = outputs,
                 .behaviour = ModuleBehaviour{
-                    .conjunction = ConjunctionBehaviour{ .sources = std.StringArrayHashMap(bool).init(allocator) },
+                    .conjunction = ConjunctionBehaviour{ .sources = .empty },
                 },
             });
         } else unreachable;
@@ -181,12 +181,12 @@ fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !std.Stri
                     .broadcast => {},
                     .flip_flop => {},
                     .conjunction => |*behaviour| {
-                        try behaviour.link_input(entry.key_ptr.*);
+                        try behaviour.link_input(allocator, entry.key_ptr.*);
                     },
                     .output => {},
                 }
             } else {
-                try result.putNoClobber(output_name, Module{
+                try result.putNoClobber(allocator, output_name, Module{
                     .targets = std.ArrayList([]const u8).empty,
                     .behaviour = ModuleBehaviour{ .output = OutputBehaviour{} },
                 });
@@ -199,7 +199,7 @@ fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !std.Stri
 
 const PushResult = common.Pair(u64, u64);
 
-fn pushButton(allocator: std.mem.Allocator, modules: *std.StringArrayHashMap(Module)) !PushResult {
+fn pushButton(allocator: std.mem.Allocator, modules: *std.array_hash_map.String(Module)) !PushResult {
     var result = PushResult{ .first = 0, .second = 0 };
 
     var pulses = std.ArrayList(Pulse).empty;
@@ -226,7 +226,7 @@ fn pushButton(allocator: std.mem.Allocator, modules: *std.StringArrayHashMap(Mod
 
         var module = modules.getPtr(pulse.destination).?;
         var new_pulses = switch (module.behaviour) {
-            .broadcast => |_| try BroadcastBehaviour.pulse(allocator, pulse.destination, pulse.level, module.*.targets.items),
+            .broadcast => try BroadcastBehaviour.pulse(allocator, pulse.destination, pulse.level, module.*.targets.items),
             .flip_flop => |*behaviour| try behaviour.pulse(allocator, pulse.destination, pulse.level, module.*.targets.items),
             .conjunction => |*behaviour| try behaviour.pulse(allocator, pulse.source, pulse.destination, pulse.level, module.*.targets.items),
             .output => |*behaviour| try behaviour.pulse(allocator, pulse.level),
@@ -244,7 +244,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         for (modules.values()) |*module| {
             module.deinit(allocator);
         }
-        modules.deinit();
+        modules.deinit(allocator);
     }
 
     var lows: u64 = 0;
@@ -266,13 +266,13 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         for (modules.values()) |*module| {
             module.deinit(allocator);
         }
-        modules.deinit();
+        modules.deinit(allocator);
     }
 
     var counter: u64 = 0;
     var product: u64 = 1;
 
-    var seen = std.bit_set.IntegerBitSet(64).initEmpty();
+    var seen: std.bit_set.IntegerBitSet(64) = .empty;
 
     const rx_module = modules.getPtr("rx").?;
 
@@ -309,14 +309,12 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return counter;
 }
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     var gpa = std.heap.DebugAllocator(.{ .stack_trace_frames = 16, .verbose_log = false }){};
 
     var allocator = gpa.allocator();
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

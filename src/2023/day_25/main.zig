@@ -11,15 +11,15 @@ const Node = struct {
     }
 };
 
-const Graph = std.StringArrayHashMap(Node);
+const Graph = std.array_hash_map.String(Node);
 
 fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !Graph {
-    var result = Graph.init(allocator);
+    var result: Graph = .empty;
     errdefer {
         for (result.values()) |*node| {
             node.deinit(allocator);
         }
-        result.deinit();
+        result.deinit(allocator);
     }
 
     for (input) |line| {
@@ -31,7 +31,7 @@ fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !Graph {
         while (it.next()) |connection| {
             try node_connections.append(allocator, connection);
 
-            var reverse = try result.getOrPut(connection);
+            var reverse = try result.getOrPut(allocator, connection);
             if (reverse.found_existing) {
                 try reverse.value_ptr.connections.append(allocator, node_name);
             } else {
@@ -41,7 +41,7 @@ fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !Graph {
             }
         }
 
-        const entry = try result.getOrPut(node_name);
+        const entry = try result.getOrPut(allocator, node_name);
 
         if (entry.found_existing) {
             try entry.value_ptr.*.connections.appendSlice(allocator, node_connections.items);
@@ -57,14 +57,14 @@ fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !Graph {
     return result;
 }
 
-fn findLinks(allocator: std.mem.Allocator, graph: *const Graph, cluster: *const std.StringArrayHashMap(void)) !std.StringArrayHashMap(void) {
-    var links = std.StringArrayHashMap(void).init(allocator);
-    errdefer links.deinit();
+fn findLinks(allocator: std.mem.Allocator, graph: *const Graph, cluster: *const std.array_hash_map.String(void)) !std.array_hash_map.String(void) {
+    var links: std.array_hash_map.String(void) = .empty;
+    errdefer links.deinit(allocator);
 
     for (cluster.keys()) |node| {
         for (graph.get(node).?.connections.items) |to| {
             if (!cluster.contains(to)) {
-                try links.put(to, {});
+                try links.put(allocator, to, {});
             }
         }
     }
@@ -75,15 +75,15 @@ fn findLinks(allocator: std.mem.Allocator, graph: *const Graph, cluster: *const 
 fn growCluster(
     allocator: std.mem.Allocator,
     graph: *const Graph,
-    cluster: *const std.StringArrayHashMap(void),
-    links: *const std.StringArrayHashMap(void),
-    seen: *std.StringArrayHashMap(void),
+    cluster: *const std.array_hash_map.String(void),
+    links: *const std.array_hash_map.String(void),
+    seen: *std.array_hash_map.String(void),
     result: *u64,
 ) !void {
     if (links.keys().len == 0) return;
     if (links.keys().len == 3) {
         for (cluster.keys()) |node| {
-            try seen.put(node, {});
+            try seen.put(allocator, node, {});
         }
 
         result.* *= cluster.keys().len;
@@ -93,10 +93,10 @@ fn growCluster(
     for (links.keys()) |node| {
         if (seen.contains(node)) continue;
 
-        var cluster2 = try cluster.clone();
-        defer cluster2.deinit();
+        var cluster2 = try cluster.clone(allocator);
+        defer cluster2.deinit(allocator);
 
-        try cluster2.put(node, {});
+        try cluster2.put(allocator, node, {});
 
         var size: usize = 0;
 
@@ -112,13 +112,13 @@ fn growCluster(
                 }
 
                 if (links_counter > 1) {
-                    try cluster2.put(node_int, {});
+                    try cluster2.put(allocator, node_int, {});
                 }
             }
         }
 
         var links2 = try findLinks(allocator, graph, &cluster2);
-        defer links2.deinit();
+        defer links2.deinit(allocator);
         try growCluster(allocator, graph, &cluster2, &links2, seen, result);
     }
 }
@@ -127,19 +127,19 @@ fn makeCluster(
     allocator: std.mem.Allocator,
     graph: *const Graph,
     starting_node: []const u8,
-    seen: *std.StringArrayHashMap(void),
+    seen: *std.array_hash_map.String(void),
     result: *u64,
 ) !void {
-    var cluster = std.StringArrayHashMap(void).init(allocator);
-    defer cluster.deinit();
+    var cluster: std.array_hash_map.String(void) = .empty;
+    defer cluster.deinit(allocator);
 
-    try cluster.put(starting_node, {});
+    try cluster.put(allocator, starting_node, {});
     for (graph.get(starting_node).?.connections.items) |node| {
-        try cluster.put(node, {});
+        try cluster.put(allocator, node, {});
     }
 
     var links = try findLinks(allocator, graph, &cluster);
-    defer links.deinit();
+    defer links.deinit(allocator);
 
     try growCluster(allocator, graph, &cluster, &links, seen, result);
 }
@@ -150,12 +150,12 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         for (graph.values()) |*node| {
             node.deinit(allocator);
         }
-        graph.deinit();
+        graph.deinit(allocator);
     }
 
     var result: u64 = 1;
-    var seen = std.StringArrayHashMap(void).init(allocator);
-    defer seen.deinit();
+    var seen: std.array_hash_map.String(void) = .empty;
+    defer seen.deinit(allocator);
 
     for (graph.values()) |node| {
         if (seen.contains(node.name)) continue;
@@ -165,13 +165,10 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return result;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

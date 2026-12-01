@@ -237,13 +237,13 @@ fn solve(allocator: std.mem.Allocator, puzzle: Puzzle, initial_beam: BeamState) 
     }
 
     //calculate result
-    var result_counter = std.AutoArrayHashMap(usize, void).init(allocator);
-    defer result_counter.deinit();
+    var result_counter: std.array_hash_map.Auto(usize, void) = .empty;
+    defer result_counter.deinit(allocator);
 
     var cache_it = cache.keyIterator();
 
     while (cache_it.next()) |cache_entry| {
-        try result_counter.put(cache_entry.position, {});
+        try result_counter.put(allocator, cache_entry.position, {});
     }
 
     return result_counter.values().len;
@@ -295,13 +295,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return max_energy;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

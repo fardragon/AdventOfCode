@@ -28,7 +28,7 @@ const Hand = struct {
             }
             unreachable;
         } else {
-            return @intFromEnum(lhs_classify) < @intFromEnum(rhs_classify);
+            return @backingInt(lhs_classify) < @backingInt(rhs_classify);
         }
     }
 
@@ -45,7 +45,7 @@ const Hand = struct {
     }
 
     fn classifyHand(hand: [5]u8, use_joker: bool) HandStrength {
-        var counter = [_]u8{0} ** 15;
+        var counter: [15]u8 = @splat(0);
         var has_joker = false;
 
         for (hand) |card| {
@@ -71,7 +71,7 @@ const Hand = struct {
                 }
 
                 const new_classification = Hand.classifyHand(new_hand, false);
-                if (@intFromEnum(new_classification) > @intFromEnum(top_classification)) top_classification = new_classification;
+                if (@backingInt(new_classification) > @backingInt(top_classification)) top_classification = new_classification;
             }
 
             return top_classification;
@@ -174,13 +174,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return result;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

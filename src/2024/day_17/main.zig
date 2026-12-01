@@ -174,16 +174,16 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
             return std.math.order(a.value, b.value);
         }
     };
-    var queue = std.PriorityQueue(QueueState, void, QueueState.compare).init(allocator, {});
-    defer queue.deinit();
+    var queue: std.PriorityQueue(QueueState, void, QueueState.compare) = .empty;
+    defer queue.deinit(allocator);
 
-    try queue.add(QueueState{
+    try queue.push(allocator, QueueState{
         .offset = raw_program.items.len - 1,
         .value = 0,
     });
 
     while (queue.items.len > 0) {
-        const current_state = queue.remove();
+        const current_state = queue.pop().?;
         for (0..8) |current_candidate| {
             const candidate = (current_state.value << 3) + current_candidate;
             var result = try runProgram(
@@ -199,7 +199,7 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
 
             if (std.mem.eql(u8, result.items, raw_program.items[current_state.offset..])) {
                 if (current_state.offset == 0) return candidate;
-                try queue.add(QueueState{
+                try queue.push(allocator, QueueState{
                     .offset = current_state.offset - 1,
                     .value = candidate,
                 });
@@ -210,13 +210,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return error.NoSolution;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

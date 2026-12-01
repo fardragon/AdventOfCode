@@ -70,17 +70,17 @@ fn queueCompareFn(_: void, a: QueueItem, b: QueueItem) std.math.Order {
     return std.math.order(a.distance, b.distance);
 }
 
-fn calculateDistances(allocator: std.mem.Allocator, map: Grid, starts: []const StartCondition) !std.AutoHashMap(DistanceKey, u64) {
-    var distances = std.AutoHashMap(DistanceKey, u64).init(allocator);
-    errdefer distances.deinit();
+fn calculateDistances(allocator: std.mem.Allocator, map: Grid, starts: []const StartCondition) !std.hash_map.AutoHashMapUnmanaged(DistanceKey, u64) {
+    var distances: std.hash_map.AutoHashMapUnmanaged(DistanceKey, u64) = .empty;
+    errdefer distances.deinit(allocator);
 
-    var queue = std.PriorityQueue(QueueItem, void, queueCompareFn).init(allocator, {});
-    defer queue.deinit();
+    var queue: std.PriorityQueue(QueueItem, void, queueCompareFn) = .empty;
+    defer queue.deinit(allocator);
 
     for (starts) |start| {
         const start_position, const start_direction = start;
-        try distances.put(.{ start_position, start_direction }, 0);
-        try queue.add(.{
+        try distances.put(allocator, .{ start_position, start_direction }, 0);
+        try queue.push(allocator, .{
             .distance = 0,
             .position = start_position,
             .direction = start_direction,
@@ -88,7 +88,7 @@ fn calculateDistances(allocator: std.mem.Allocator, map: Grid, starts: []const S
     }
 
     while (queue.items.len > 0) {
-        const current = queue.remove();
+        const current = queue.pop().?;
         if (distances.get(.{ current.position, current.direction })) |cached_distance| {
             if (cached_distance < current.distance) continue;
         }
@@ -99,11 +99,11 @@ fn calculateDistances(allocator: std.mem.Allocator, map: Grid, starts: []const S
         const next_x, const next_y = .{ current_x + dir_x, current_y + dir_y };
         const next_position = try map.mapToIndex(next_x, next_y);
         if (map.get(next_x, next_y).? != Field.Wall) {
-            const cache_result = try distances.getOrPut(.{ next_position, current.direction });
+            const cache_result = try distances.getOrPut(allocator, .{ next_position, current.direction });
 
             if (!cache_result.found_existing or (cache_result.found_existing and cache_result.value_ptr.* > current.distance + 1)) {
                 cache_result.value_ptr.* = current.distance + 1;
-                try queue.add(.{
+                try queue.push(allocator, .{
                     .distance = current.distance + 1,
                     .position = next_position,
                     .direction = current.direction,
@@ -114,11 +114,11 @@ fn calculateDistances(allocator: std.mem.Allocator, map: Grid, starts: []const S
         // try turning
         const turns: [2]Direction = .{ current.direction.rotateCW(), current.direction.rotateCCW() };
         for (turns) |next_direction| {
-            const cache_result = try distances.getOrPut(.{ current.position, next_direction });
+            const cache_result = try distances.getOrPut(allocator, .{ current.position, next_direction });
 
             if (!cache_result.found_existing or (cache_result.found_existing and cache_result.value_ptr.* > current.distance + 1000)) {
                 cache_result.value_ptr.* = current.distance + 1000;
-                try queue.add(.{
+                try queue.push(allocator, .{
                     .distance = current.distance + 1000,
                     .position = current.position,
                     .direction = next_direction,
@@ -130,7 +130,7 @@ fn calculateDistances(allocator: std.mem.Allocator, map: Grid, starts: []const S
     return distances;
 }
 
-fn findMinimalDistance(target: isize, distances: std.AutoHashMap(DistanceKey, u64)) ?u64 {
+fn findMinimalDistance(target: isize, distances: std.hash_map.AutoHashMapUnmanaged(DistanceKey, u64)) ?u64 {
     var result: ?u64 = null;
     for (Direction.all()) |direction| {
         if (distances.get(.{ target, direction })) |possible_result| {
@@ -148,7 +148,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     defer map.deinit(allocator);
 
     var distances = try calculateDistances(allocator, map.map, &[_]StartCondition{.{ map.start, Direction.Right }});
-    defer distances.deinit();
+    defer distances.deinit(allocator);
 
     return findMinimalDistance(map.end, distances).?;
 }
@@ -158,7 +158,7 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     defer map.deinit(allocator);
 
     var distances_from_start = try calculateDistances(allocator, map.map, &[_]StartCondition{.{ map.start, Direction.Right }});
-    defer distances_from_start.deinit();
+    defer distances_from_start.deinit(allocator);
 
     var distances_from_end = try calculateDistances(allocator, map.map, &[_]StartCondition{
         .{ map.end, Direction.Right },
@@ -166,7 +166,7 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         .{ map.end, Direction.Left },
         .{ map.end, Direction.Up },
     });
-    defer distances_from_end.deinit();
+    defer distances_from_end.deinit(allocator);
 
     const optimal = findMinimalDistance(map.end, distances_from_start).?;
 
@@ -189,13 +189,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return optimal_positions.count();
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

@@ -61,13 +61,13 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         right_list.deinit(allocator);
     }
 
-    var histogram = std.AutoArrayHashMap(i64, i64).init(allocator);
+    var histogram: std.array_hash_map.Auto(i64, i64) = .empty;
     defer {
-        histogram.deinit();
+        histogram.deinit(allocator);
     }
 
     for (right_list.items) |item| {
-        const put = try histogram.getOrPut(item);
+        const put = try histogram.getOrPut(allocator, item);
 
         if (put.found_existing) {
             put.value_ptr.* += 1;
@@ -85,13 +85,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return similarity_score;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

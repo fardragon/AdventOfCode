@@ -126,17 +126,17 @@ fn solve(allocator: std.mem.Allocator, puzzle: Puzzle, min_straight: u64, max_st
     var seen = std.AutoHashMap(State, u64).init(allocator);
     defer seen.deinit();
 
-    var fringe = std.PriorityQueue(StateLoss, void, StateLoss.lessThanOrder).init(allocator, {});
-    defer fringe.deinit();
+    var fringe: std.PriorityQueue(StateLoss, void, StateLoss.lessThanOrder) = .empty;
+    defer fringe.deinit(allocator);
 
-    try fringe.add(StateLoss{ .loss = 0, .state = State{
+    try fringe.push(allocator, StateLoss{ .loss = 0, .state = State{
         .pos = Position{ .first = 0, .second = 0 },
         .dir = .right,
         .steps = 0,
         .hasTurned = false,
     } });
 
-    while (fringe.removeOrNull()) |stateLoss| {
+    while (fringe.pop()) |stateLoss| {
         if (seen.get(stateLoss.state)) |loss| {
             if (loss <= stateLoss.loss) {
                 continue;
@@ -155,7 +155,7 @@ fn solve(allocator: std.mem.Allocator, puzzle: Puzzle, min_straight: u64, max_st
         for (nexts.items) |state| {
             const loss = puzzle.grid.items[puzzle.mapToIndex(state.pos.first, state.pos.second)];
             const nextLoss = stateLoss.loss + if (state.hasTurned) 0 else loss;
-            try fringe.add(StateLoss{ .state = state, .loss = nextLoss });
+            try fringe.push(allocator, StateLoss{ .state = state, .loss = nextLoss });
         }
     }
     unreachable;
@@ -175,13 +175,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return solve(allocator, puzzle, 4, 10);
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

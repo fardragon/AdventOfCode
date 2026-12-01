@@ -18,7 +18,7 @@ fn OpCodeBase(comptime parameters: usize) type {
 
             res.parameters = parameters;
             for (0..parameters) |ix| {
-                res.modes[ix] = @enumFromInt(@mod(modes, 10));
+                res.modes[ix] = @fromBackingInt(@intCast(@mod(modes, 10)));
                 modes = @divTrunc(modes, 10);
             }
 
@@ -126,7 +126,7 @@ pub fn runProgram(allocator: std.mem.Allocator, memory: []T, input: ?[]const T) 
                 } else unreachable;
                 ip += 4;
             },
-            .Halt => |_| break :prog,
+            .Halt => break :prog,
         }
     }
 

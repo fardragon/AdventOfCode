@@ -75,7 +75,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8, width: is
     return quadrants[0] * quadrants[1] * quadrants[2] * quadrants[3];
 }
 
-fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8, width: isize, height: isize) !u64 {
+fn solvePart2(allocator: std.mem.Allocator, io: std.Io, input: []const []const u8, width: isize, height: isize) !u64 {
     var robots = try parseRobots(allocator, input);
     defer robots.deinit(allocator);
 
@@ -85,7 +85,7 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8, width: is
     var seconds: u64 = 0;
 
     var buf: [10]u8 = undefined;
-    var stdin_reader = std.fs.File.stdin().reader(&buf);
+    var stdin_reader = std.Io.File.stdin().reader(io, &buf);
     while (true) {
         @memset(grid, ' ');
 
@@ -125,13 +125,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8, width: is
     return seconds;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);
@@ -140,7 +137,7 @@ pub fn main() !void {
     }
 
     std.debug.print("Part 1 solution: {d}\n", .{try solvePart1(allocator, input.items, 101, 103)});
-    std.debug.print("Part 2 solution: {d}\n", .{try solvePart2(allocator, input.items, 101, 103)});
+    std.debug.print("Part 2 solution: {d}\n", .{try solvePart2(allocator, init.io, input.items, 101, 103)});
 }
 
 const test_input = [_][]const u8{

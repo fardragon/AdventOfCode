@@ -101,8 +101,8 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         }
     };
 
-    var solutions: std.PriorityQueue(PotentialSolution, void, PotentialSolution.compare) = .init(allocator, {});
-    defer solutions.deinit();
+    var solutions: std.PriorityQueue(PotentialSolution, void, PotentialSolution.compare) = .empty;
+    defer solutions.deinit(allocator);
 
     for (0..points.items.len) |i| {
         for (0..points.items.len) |j| {
@@ -113,11 +113,11 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
 
             const dimensions = @abs(p1 - p2) + @as(@Vector(2, u64), @splat(1));
             const area = @reduce(.Mul, dimensions);
-            try solutions.add(.{ .p1 = p1, .p2 = p2, .area = area });
+            try solutions.push(allocator, .{ .p1 = p1, .p2 = p2, .area = area });
         }
     }
 
-    outer_loop: while (solutions.removeOrNull()) |solution| {
+    outer_loop: while (solutions.pop()) |solution| {
         const p1 = solution.p1;
         const p2 = solution.p2;
 
@@ -147,13 +147,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return error.LogicError;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

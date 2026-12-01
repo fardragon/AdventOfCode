@@ -47,21 +47,21 @@ fn queueCompareFn(_: void, a: QueueItem, b: QueueItem) std.math.Order {
     return std.math.order(a.distance, b.distance);
 }
 
-fn calculateDistances(allocator: std.mem.Allocator, map: Grid, start_position: isize) !std.AutoHashMap(isize, u64) {
-    var distances = std.AutoHashMap(isize, u64).init(allocator);
-    errdefer distances.deinit();
+fn calculateDistances(allocator: std.mem.Allocator, map: Grid, start_position: isize) !std.hash_map.AutoHashMapUnmanaged(isize, u64) {
+    var distances: std.hash_map.AutoHashMapUnmanaged(isize, u64) = .empty;
+    errdefer distances.deinit(allocator);
 
-    var queue = std.PriorityQueue(QueueItem, void, queueCompareFn).init(allocator, {});
-    defer queue.deinit();
+    var queue: std.PriorityQueue(QueueItem, void, queueCompareFn) = .empty;
+    defer queue.deinit(allocator);
 
-    try distances.put(start_position, 0);
-    try queue.add(.{
+    try distances.put(allocator, start_position, 0);
+    try queue.push(allocator, .{
         .distance = 0,
         .position = start_position,
     });
 
     while (queue.items.len > 0) {
-        const current = queue.remove();
+        const current = queue.pop().?;
         if (distances.get(current.position)) |cached_distance| {
             if (cached_distance < current.distance) continue;
         }
@@ -74,11 +74,11 @@ fn calculateDistances(allocator: std.mem.Allocator, map: Grid, start_position: i
             if (map.get(next_x, next_y)) |next_field| {
                 if (next_field == Field.Empty) {
                     const next_position = try map.mapToIndex(next_x, next_y);
-                    const cache_result = try distances.getOrPut(next_position);
+                    const cache_result = try distances.getOrPut(allocator, next_position);
 
                     if (!cache_result.found_existing or (cache_result.found_existing and cache_result.value_ptr.* > current.distance + 1)) {
                         cache_result.value_ptr.* = current.distance + 1;
-                        try queue.add(.{
+                        try queue.push(allocator, .{
                             .distance = current.distance + 1,
                             .position = next_position,
                         });
@@ -103,7 +103,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8, width: us
     }
 
     var distances = try calculateDistances(allocator, map, 0);
-    defer distances.deinit();
+    defer distances.deinit(allocator);
 
     return distances.get(@as(isize, @intCast(width * height)) - 1) orelse error.NoSolution;
 }
@@ -123,7 +123,7 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8, width: us
         try map.set(new_byte.first, new_byte.second, Field.Byte);
 
         var distances = try calculateDistances(allocator, map, 0);
-        defer distances.deinit();
+        defer distances.deinit(allocator);
 
         if (!distances.contains(@as(isize, @intCast(width * height)) - 1)) {
             return @intCast(new_byte.first * 1000 + new_byte.second);
@@ -133,13 +133,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8, width: us
     return error.NoSolution;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

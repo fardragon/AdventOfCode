@@ -12,7 +12,8 @@ fn buildDay(
     comptime name: []const u8,
 ) void {
     const path = "src/" ++ year ++ "/" ++ name;
-    std.fs.cwd().access(path, .{}) catch return;
+
+    std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch return;
 
     const full_name = year ++ "_" ++ name;
 
@@ -40,9 +41,7 @@ fn buildDay(
 
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.step.dependOn(b.getInstallStep());
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
     run_cmd.cwd = b.path(path);
 
     const run_step = b.step("run_" ++ year ++ "_" ++ name, "Run " ++ name);

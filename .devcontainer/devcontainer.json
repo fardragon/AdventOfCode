@@ -3,7 +3,7 @@
 	"build": {
 		"dockerfile": "Dockerfile",
 		"args": {
-			"ZIG_VERSION": "0.15.2",
+			"ZIG_VERSION": "0.17.1",
 			"MINISIGN_VERSION": "0.12"
 		}
 	},

@@ -102,7 +102,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     defer wires.deinit();
     defer gates.deinit();
 
-    var bitset = std.StaticBitSet(64).initEmpty();
+    var bitset: std.StaticBitSet(64) = .empty;
     for (0..64) |zi| {
         var buf: [3]u8 = undefined;
         _ = try std.fmt.bufPrint(&buf, "z{:0>2}", .{zi});
@@ -277,13 +277,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) ![]u8 {
     return try prepare_result(allocator, bad_gates);
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

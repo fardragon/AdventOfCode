@@ -2,7 +2,7 @@ const std = @import("std");
 const common = @import("common");
 const common_input = common.input;
 const String = common.String;
-const Graph = std.StringArrayHashMap(common.StringHashSet);
+const Graph = std.array_hash_map.String(common.StringHashSet);
 
 const Triplet = struct {
     a: [2]u8,
@@ -10,12 +10,12 @@ const Triplet = struct {
     c: [2]u8,
 };
 
-fn graphInsert(graph: *Graph, a: []const u8, b: []const u8) !void {
-    const put_result = try graph.getOrPut(a);
+fn graphInsert(allocator: std.mem.Allocator, graph: *Graph, a: []const u8, b: []const u8) !void {
+    const put_result = try graph.getOrPut(allocator, a);
     if (put_result.found_existing) {
         try put_result.value_ptr.*.put(b);
     } else {
-        var set = common.StringHashSet.init(graph.allocator);
+        var set: common.StringHashSet = .init(allocator);
         errdefer set.deinit();
         try set.put(b);
         put_result.value_ptr.* = set;
@@ -23,12 +23,12 @@ fn graphInsert(graph: *Graph, a: []const u8, b: []const u8) !void {
 }
 
 fn parseGraph(allocator: std.mem.Allocator, input: []const []const u8) !Graph {
-    var graph = Graph.init(allocator);
+    var graph: Graph = .empty;
     errdefer {
         for (graph.values()) |*set| {
             set.deinit();
         }
-        graph.deinit();
+        graph.deinit(allocator);
     }
 
     for (input) |line| {
@@ -38,8 +38,8 @@ fn parseGraph(allocator: std.mem.Allocator, input: []const []const u8) !Graph {
         const right = it.next();
 
         if (left == null or right == null) return error.InvalidInput;
-        try graphInsert(&graph, left.?, right.?);
-        try graphInsert(&graph, right.?, left.?);
+        try graphInsert(allocator, &graph, left.?, right.?);
+        try graphInsert(allocator, &graph, right.?, left.?);
     }
 
     return graph;
@@ -168,7 +168,7 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
         for (graph.values()) |*set| {
             set.deinit();
         }
-        graph.deinit();
+        graph.deinit(allocator);
     }
 
     var triplets: std.AutoHashMap(Triplet, void) = std.AutoHashMap(Triplet, void).init(allocator);
@@ -202,7 +202,7 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) ![]u8 {
         for (graph.values()) |*set| {
             set.deinit();
         }
-        graph.deinit();
+        graph.deinit(allocator);
     }
 
     var r = common.StringHashSet.init(allocator);
@@ -220,13 +220,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) ![]u8 {
     return (try bron_kerbosch(allocator, graph, r, p, &x)).?;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

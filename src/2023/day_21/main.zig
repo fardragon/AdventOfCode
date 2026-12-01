@@ -96,11 +96,11 @@ fn solvePart1(allocator: std.mem.Allocator, input: []const []const u8, max_steps
 
     var targets: u64 = 0;
 
-    var visited = std.AutoArrayHashMap(QueueState, void).init(allocator);
-    defer visited.deinit();
+    var visited: std.array_hash_map.Auto(QueueState, void) = .empty;
+    defer visited.deinit(allocator);
 
     while (queue.pop()) |queue_item| {
-        try visited.put(queue_item, {});
+        try visited.put(allocator, queue_item, {});
 
         const steps = queue_item.second;
         const position = queue_item.first;
@@ -135,20 +135,20 @@ const BigPosition = struct {
     grid: GridPosition,
 };
 
-fn generatePositions(allocator: std.mem.Allocator, puzzle: Puzzle, steps: u64) !std.AutoArrayHashMap(BigPosition, void) {
-    var position_set = std.AutoArrayHashMap(BigPosition, void).init(allocator);
-    errdefer position_set.deinit();
+fn generatePositions(allocator: std.mem.Allocator, puzzle: Puzzle, steps: u64) !std.array_hash_map.Auto(BigPosition, void) {
+    var position_set: std.array_hash_map.Auto(BigPosition, void) = .empty;
+    errdefer position_set.deinit(allocator);
 
     const start = BigPosition{
         .position = puzzle.starting_position,
         .grid = GridPosition{ .x = 0, .y = 0 },
     };
-    try position_set.put(start, {});
+    try position_set.put(allocator, start, {});
 
     const iterations = steps % puzzle.width + puzzle.width * 2;
     for (0..iterations) |_| {
-        var new_positions = std.AutoArrayHashMap(BigPosition, void).init(allocator);
-        errdefer new_positions.deinit();
+        var new_positions: std.array_hash_map.Auto(BigPosition, void) = .empty;
+        errdefer new_positions.deinit(allocator);
 
         for (position_set.keys()) |big_position| {
             const neighbours = generateNeighbours(puzzle, big_position.position);
@@ -159,7 +159,7 @@ fn generatePositions(allocator: std.mem.Allocator, puzzle: Puzzle, steps: u64) !
                             .position = n,
                             .grid = big_position.grid,
                         };
-                        try new_positions.put(new_pos, {});
+                        try new_positions.put(allocator, new_pos, {});
                     }
                 }
             }
@@ -172,7 +172,7 @@ fn generatePositions(allocator: std.mem.Allocator, puzzle: Puzzle, steps: u64) !
                     .position = puzzle.mapToIndex(puzzle.width - 1, y),
                     .grid = GridPosition{ .x = big_position.grid.x - 1, .y = big_position.grid.y },
                 };
-                try new_positions.put(new_pos, {});
+                try new_positions.put(allocator, new_pos, {});
             }
 
             if (x == puzzle.width - 1) {
@@ -180,7 +180,7 @@ fn generatePositions(allocator: std.mem.Allocator, puzzle: Puzzle, steps: u64) !
                     .position = puzzle.mapToIndex(0, y),
                     .grid = GridPosition{ .x = big_position.grid.x + 1, .y = big_position.grid.y },
                 };
-                try new_positions.put(new_pos, {});
+                try new_positions.put(allocator, new_pos, {});
             }
 
             if (y == 0) {
@@ -188,7 +188,7 @@ fn generatePositions(allocator: std.mem.Allocator, puzzle: Puzzle, steps: u64) !
                     .position = puzzle.mapToIndex(x, puzzle.height - 1),
                     .grid = GridPosition{ .x = big_position.grid.x, .y = big_position.grid.y - 1 },
                 };
-                try new_positions.put(new_pos, {});
+                try new_positions.put(allocator, new_pos, {});
             }
 
             if (y == puzzle.height - 1) {
@@ -196,11 +196,11 @@ fn generatePositions(allocator: std.mem.Allocator, puzzle: Puzzle, steps: u64) !
                     .position = puzzle.mapToIndex(x, 0),
                     .grid = GridPosition{ .x = big_position.grid.x, .y = big_position.grid.y + 1 },
                 };
-                try new_positions.put(new_pos, {});
+                try new_positions.put(allocator, new_pos, {});
             }
         }
 
-        position_set.deinit();
+        position_set.deinit(allocator);
         position_set = new_positions;
     }
 
@@ -213,12 +213,12 @@ fn generatePositions(allocator: std.mem.Allocator, puzzle: Puzzle, steps: u64) !
 //         counts[(big_x, big_y)] += 1
 //     return counts
 
-fn countPositions(allocator: std.mem.Allocator, big_positions: std.AutoArrayHashMap(BigPosition, void)) !std.AutoArrayHashMap(GridPosition, u64) {
-    var result = std.AutoArrayHashMap(GridPosition, u64).init(allocator);
-    errdefer result.deinit();
+fn countPositions(allocator: std.mem.Allocator, big_positions: std.array_hash_map.Auto(BigPosition, void)) !std.array_hash_map.Auto(GridPosition, u64) {
+    var result: std.array_hash_map.Auto(GridPosition, u64) = .empty;
+    errdefer result.deinit(allocator);
 
     for (big_positions.keys()) |big_position| {
-        const entry = try result.getOrPut(big_position.grid);
+        const entry = try result.getOrPut(allocator, big_position.grid);
 
         if (entry.found_existing) {
             entry.value_ptr.* += 1;
@@ -235,10 +235,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8, steps: u6
     defer puzzle.deinit(allocator);
 
     var positions = try generatePositions(allocator, puzzle, steps);
-    defer positions.deinit();
+    defer positions.deinit(allocator);
 
     var counts = try countPositions(allocator, positions);
-    defer counts.deinit();
+    defer counts.deinit(allocator);
 
     const tip = counts.get(GridPosition{ .x = -2, .y = 0 }).? + counts.get(GridPosition{ .x = 2, .y = 0 }).? +
         counts.get(GridPosition{ .x = 0, .y = -2 }).? + counts.get(GridPosition{ .x = 0, .y = 2 }).?;
@@ -257,13 +257,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8, steps: u6
     return tip + edgeA * coeff + edgeB * (coeff - 1) + centerA * coeff * coeff + centerB * (coeff - 1) * (coeff - 1);
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);

@@ -14,8 +14,8 @@ const Brick = struct {
     fn init(coordinates: [6]usize) Brick {
         const t = @typeInfo(Brick);
         var self: Brick = undefined;
-        inline for (t.@"struct".fields, 0..) |field, ix| {
-            @field(self, field.name) = coordinates[ix];
+        inline for (t.@"struct".field_names, 0..) |field, ix| {
+            @field(self, field) = coordinates[ix];
         }
         return self;
     }
@@ -50,13 +50,13 @@ fn parseInput(allocator: std.mem.Allocator, input: []const []const u8) !std.Arra
     return bricks;
 }
 
-fn crash(allocator: std.mem.Allocator, children_map: std.AutoArrayHashMap(usize, std.AutoArrayHashMap(usize, void)), brick_index: usize) !u64 {
-    var deps = std.AutoArrayHashMap(usize, usize).init(allocator);
-    defer deps.deinit();
+fn crash(allocator: std.mem.Allocator, children_map: std.array_hash_map.Auto(usize, std.array_hash_map.Auto(usize, void)), brick_index: usize) !u64 {
+    var deps: std.array_hash_map.Auto(usize, usize) = .empty;
+    defer deps.deinit(allocator);
 
     for (children_map.values()) |children| {
         for (children.keys()) |c| {
-            const entry = try deps.getOrPut(c);
+            const entry = try deps.getOrPut(allocator, c);
 
             if (entry.found_existing) {
                 entry.value_ptr.* += 1;
@@ -96,24 +96,24 @@ fn solve(allocator: std.mem.Allocator, input: []const []const u8) !common.Pair(u
     std.sort.heap(Brick, bricks.items, {}, Brick.sortByZ1);
 
     const ZCacheElement = common.Pair(usize, usize);
-    var highestZ = std.AutoArrayHashMap(Position2D, ZCacheElement).init(allocator);
-    defer highestZ.deinit();
+    var highestZ: std.array_hash_map.Auto(Position2D, ZCacheElement) = .empty;
+    defer highestZ.deinit(allocator);
 
     const ground = std.math.maxInt(usize);
 
-    var children_map = std.AutoArrayHashMap(usize, std.AutoArrayHashMap(usize, void)).init(allocator);
-    var parents_map = std.AutoArrayHashMap(usize, std.AutoArrayHashMap(usize, void)).init(allocator);
+    var children_map: std.array_hash_map.Auto(usize, std.array_hash_map.Auto(usize, void)) = .empty;
+    var parents_map: std.array_hash_map.Auto(usize, std.array_hash_map.Auto(usize, void)) = .empty;
 
     defer {
         for (children_map.values()) |*val| {
-            val.deinit();
+            val.deinit(allocator);
         }
-        children_map.deinit();
+        children_map.deinit(allocator);
 
         for (parents_map.values()) |*val| {
-            val.deinit();
+            val.deinit(allocator);
         }
-        parents_map.deinit();
+        parents_map.deinit(allocator);
     }
 
     for (bricks.items, 0..) |brick, ix| {
@@ -134,21 +134,21 @@ fn solve(allocator: std.mem.Allocator, input: []const []const u8) !common.Pair(u
 
                 if (highestZ.get(pos)) |old| {
                     if ((old.first) == newZ) {
-                        const c_entry = try children_map.getOrPut(old.second);
-                        if (!c_entry.found_existing) c_entry.value_ptr.* = std.AutoArrayHashMap(usize, void).init(allocator);
-                        try c_entry.value_ptr.*.put(ix, {});
+                        const c_entry = try children_map.getOrPut(allocator, old.second);
+                        if (!c_entry.found_existing) c_entry.value_ptr.* = .empty;
+                        try c_entry.value_ptr.*.put(allocator, ix, {});
 
-                        const p_entry = try parents_map.getOrPut(ix);
-                        if (!p_entry.found_existing) p_entry.value_ptr.* = std.AutoArrayHashMap(usize, void).init(allocator);
-                        try p_entry.value_ptr.*.put(old.second, {});
+                        const p_entry = try parents_map.getOrPut(allocator, ix);
+                        if (!p_entry.found_existing) p_entry.value_ptr.* = .empty;
+                        try p_entry.value_ptr.*.put(allocator, old.second, {});
                     }
                 } else if (brick.z1 == 1) {
-                    const c_entry = try children_map.getOrPut(ground);
-                    if (!c_entry.found_existing) c_entry.value_ptr.* = std.AutoArrayHashMap(usize, void).init(allocator);
-                    try c_entry.value_ptr.*.put(ix, {});
+                    const c_entry = try children_map.getOrPut(allocator, ground);
+                    if (!c_entry.found_existing) c_entry.value_ptr.* = .empty;
+                    try c_entry.value_ptr.*.put(allocator, ix, {});
                 }
 
-                try highestZ.put(pos, ZCacheElement{
+                try highestZ.put(allocator, pos, ZCacheElement{
                     .first = newZ + height,
                     .second = ix,
                 });
@@ -156,8 +156,8 @@ fn solve(allocator: std.mem.Allocator, input: []const []const u8) !common.Pair(u
         }
     }
 
-    var unsafeBricks = std.AutoArrayHashMap(usize, void).init(allocator);
-    defer unsafeBricks.deinit();
+    var unsafeBricks: std.array_hash_map.Auto(usize, void) = .empty;
+    defer unsafeBricks.deinit(allocator);
 
     var it = parents_map.iterator();
     while (it.next()) |entry| {
@@ -165,7 +165,7 @@ fn solve(allocator: std.mem.Allocator, input: []const []const u8) !common.Pair(u
         if (entry.value_ptr.*.keys().len == 1) {
             const unsafe_brick = entry.value_ptr.*.keys()[0];
             // std.debug.print("Unsafe brick:{d}\n", .{unsafe_brick});
-            try unsafeBricks.put(unsafe_brick, {});
+            try unsafeBricks.put(allocator, unsafe_brick, {});
         }
     }
 
@@ -189,13 +189,10 @@ fn solvePart2(allocator: std.mem.Allocator, input: []const []const u8) !u64 {
     return (try solve(allocator, input)).second;
 }
 
-pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init;
-    var allocator = gpa.allocator();
+pub fn main(init: std.process.Init) !void {
+    var allocator = init.gpa;
 
-    defer _ = gpa.deinit();
-
-    var input = try common_input.readFileInput(allocator, "input.txt");
+    var input = try common_input.readFileInput(allocator, init.io, "input.txt");
     defer {
         for (input.items) |item| {
             allocator.free(item);
