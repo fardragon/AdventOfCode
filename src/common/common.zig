@@ -30,11 +30,11 @@ pub const String = struct {
     }
 };
 
-pub const Direction = enum {
-    Up,
-    Down,
-    Left,
-    Right,
+pub const Direction = enum(u2) {
+    Up = 0,
+    Right = 1,
+    Down = 2,
+    Left = 3,
 
     pub fn toOffset(self: Direction) struct { isize, isize } {
         return switch (self) {
